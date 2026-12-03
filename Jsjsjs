@@ -1,0 +1,582 @@
+-- Prison Life Mobile & Delta Hub (Sürüklenebilir HUB Butonlu Sürüm)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Durum Değişkenleri
+local AimlockEnabled = false
+local ESPEnabled = false
+local WallCheckEnabled = true
+local MenuOpen = true
+local IsTeleporting = false
+
+-- Güvenli GUI Hedefi (Delta & Mobil Uyumlu)
+local function GetGuiParent()
+    local target = nil
+    pcall(function()
+        if gethui then
+            target = gethui()
+        end
+    end)
+    if not target then
+        pcall(function()
+            target = game:GetService("CoreGui")
+        end)
+    end
+    local ok = pcall(function()
+        local probe = Instance.new("Frame")
+        probe.Name = "ProbeCheck"
+        probe.Parent = target
+        probe:Destroy()
+    end)
+    if ok and target then
+        return target
+    end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local parentGui = GetGuiParent()
+local existing = parentGui:FindFirstChild("PrisonLifeDeltaHub")
+if existing then
+    existing:Destroy()
+end
+
+-- Ana ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PrisonLifeDeltaHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 2147483647
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = parentGui
+
+-- Sürükleme Fonksiyonu (Mobil & PC Uyumlu)
+local function MakeDraggable(frame, dragHandle, onMovedCallback)
+    local dragging, dragInput, dragStart, startPos, moved
+    dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if onMovedCallback then
+                        onMovedCallback(moved)
+                    end
+                end
+            end)
+        end
+    end)
+    dragHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 6 then
+                moved = true
+            end
+            frame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- Sürüklenebilir HUB Aç/Kapat Butonu
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Name = "ToggleMenuBtn"
+ToggleBtn.Size = UDim2.new(0, 54, 0, 54)
+ToggleBtn.Position = UDim2.new(0.04, 0, 0.25, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(25, 28, 38)
+ToggleBtn.Text = "HUB"
+ToggleBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 14
+ToggleBtn.AutoButtonColor = true
+ToggleBtn.Parent = ScreenGui
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(1, 0)
+ToggleCorner.Parent = ToggleBtn
+
+local ToggleStroke = Instance.new("UIStroke")
+ToggleStroke.Color = Color3.fromRGB(0, 200, 255)
+ToggleStroke.Thickness = 2
+ToggleStroke.Parent = ToggleBtn
+
+-- Ana Menü Çerçevesi
+local MainSize = UDim2.new(0, 275, 0, 365)
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = MainSize
+MainFrame.Position = UDim2.new(0.5, -137, 0.5, -182)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 12)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(45, 52, 72)
+MainStroke.Thickness = 1.5
+MainStroke.Parent = MainFrame
+
+-- Üst Başlık ve FPS Alanı
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(25, 28, 38)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(0.62, 0, 1, 0)
+TitleLabel.Position = UDim2.new(0, 12, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "PRISON LIFE HUB"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 14
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
+
+local FPSLabel = Instance.new("TextLabel")
+FPSLabel.Size = UDim2.new(0.35, -12, 1, 0)
+FPSLabel.Position = UDim2.new(0.65, 0, 0, 0)
+FPSLabel.BackgroundTransparency = 1
+FPSLabel.Text = "FPS: 60"
+FPSLabel.TextColor3 = Color3.fromRGB(80, 255, 140)
+FPSLabel.Font = Enum.Font.GothamBold
+FPSLabel.TextSize = 13
+FPSLabel.TextXAlignment = Enum.TextXAlignment.Right
+FPSLabel.Parent = TopBar
+
+MakeDraggable(MainFrame, TopBar)
+
+-- İçerik Konteyneri
+local Content = Instance.new("Frame")
+Content.Size = UDim2.new(1, -20, 1, -48)
+Content.Position = UDim2.new(0, 10, 0, 43)
+Content.BackgroundTransparency = 1
+Content.Parent = MainFrame
+
+local UIList = Instance.new("UIListLayout")
+UIList.Padding = UDim.new(0, 7)
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+UIList.Parent = Content
+
+-- Yardımcı UI Oluşturucular
+local function CreateToggleButton(text, order, defaultState, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 38)
+    btn.BackgroundColor3 = Color3.fromRGB(28, 32, 44)
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.LayoutOrder = order
+    btn.Parent = Content
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = btn
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.72, 0, 1, 0)
+    label.Position = UDim2.new(0, 12, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(230, 235, 245)
+    label.Font = Enum.Font.GothamSemibold
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = btn
+
+    local status = Instance.new("TextLabel")
+    status.Size = UDim2.new(0.24, -10, 0, 24)
+    status.Position = UDim2.new(0.76, 0, 0.5, -12)
+    status.BackgroundColor3 = defaultState and Color3.fromRGB(0, 220, 130) or Color3.fromRGB(45, 50, 65)
+    status.Text = defaultState and "AÇIK" or "KAPALI"
+    status.TextColor3 = defaultState and Color3.fromRGB(20, 25, 30) or Color3.fromRGB(255, 95, 95)
+    status.Font = Enum.Font.GothamBold
+    status.TextSize = 11
+    status.Parent = btn
+
+    local stCorner = Instance.new("UICorner")
+    stCorner.CornerRadius = UDim.new(0, 6)
+    stCorner.Parent = status
+
+    local state = defaultState
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        if state then
+            status.Text = "AÇIK"
+            status.TextColor3 = Color3.fromRGB(20, 25, 30)
+            TweenService:Create(status, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(0, 220, 130)}):Play()
+        else
+            status.Text = "KAPALI"
+            status.TextColor3 = Color3.fromRGB(255, 95, 95)
+            TweenService:Create(status, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 50, 65)}):Play()
+        end
+        callback(state)
+    end)
+end
+
+local function CreateActionButton(text, order, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 38)
+    btn.BackgroundColor3 = Color3.fromRGB(32, 38, 54)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(0, 200, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.LayoutOrder = order
+    btn.Parent = Content
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = btn
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(0, 150, 200)
+    stroke.Thickness = 1
+    stroke.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(0, 140, 190)}):Play()
+        task.delay(0.15, function()
+            TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(32, 38, 54)}):Play()
+        end)
+        callback(btn)
+    end)
+end
+
+-- Menü Açılma / Kapanma Animasyonu
+local function AnimateOpen()
+    MainFrame.Visible = true
+    MainFrame.Size = UDim2.new(0, 275, 0, 12)
+    TweenService:Create(
+        MainFrame,
+        TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Size = MainSize}
+    ):Play()
+end
+
+local function AnimateClose()
+    local tween = TweenService:Create(
+        MainFrame,
+        TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+        {Size = UDim2.new(0, 275, 0, 12)}
+    )
+    tween:Play()
+    tween.Completed:Connect(function()
+        if not MenuOpen then
+            MainFrame.Visible = false
+        end
+    end)
+end
+
+local justDraggedToggle = false
+MakeDraggable(ToggleBtn, ToggleBtn, function(wasMoved)
+    if wasMoved then
+        justDraggedToggle = true
+        task.delay(0.08, function()
+            justDraggedToggle = false
+        end)
+    end
+end)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    if justDraggedToggle then return end
+    MenuOpen = not MenuOpen
+    if MenuOpen then
+        AnimateOpen()
+    else
+        AnimateClose()
+    end
+end)
+
+-- Açılış Animasyonu
+AnimateOpen()
+
+-- Takım Kontrol Mantığı
+local function IsEnemy(player)
+    if player == LocalPlayer then return false end
+    local myTeam = LocalPlayer.Team and LocalPlayer.Team.Name or ""
+    local targetTeam = player.Team and player.Team.Name or ""
+
+    -- Mahkum veya Criminal isek -> Sadece Polislere (Guards) odaklan
+    if myTeam == "Inmates" or myTeam == "Criminals" then
+        return targetTeam == "Guards"
+    -- Polis isek -> Mahkumlara (Inmates) ve Criminals'lara odaklan
+    elseif myTeam == "Guards" then
+        return targetTeam == "Inmates" or targetTeam == "Criminals"
+    end
+    return false
+end
+
+-- Takıma Göre ESP Rengi (Polis: Mavi, Mahkum: Turuncu, Criminal: Kırmızı)
+local function GetTeamColor(player)
+    local teamName = player.Team and player.Team.Name or ""
+    if teamName == "Guards" then
+        return Color3.fromRGB(45, 130, 255) -- Mavi
+    elseif teamName == "Inmates" then
+        return Color3.fromRGB(255, 140, 20) -- Turuncu
+    elseif teamName == "Criminals" then
+        return Color3.fromRGB(255, 45, 45) -- Kırmızı
+    end
+    return Color3.fromRGB(220, 220, 220)
+end
+
+-- Wall Check Fonksiyonu (Duvar Arkası Kontrolü)
+local function IsVisible(targetPart, targetCharacter)
+    if not WallCheckEnabled then return true end
+    local origin = Camera.CFrame.Position
+    local direction = targetPart.Position - origin
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    local ignoreList = {}
+    if LocalPlayer.Character then
+        table.insert(ignoreList, LocalPlayer.Character)
+    end
+    if targetCharacter then
+        table.insert(ignoreList, targetCharacter)
+    end
+    rayParams.FilterDescendantsInstances = ignoreList
+
+    local result = Workspace:Raycast(origin, direction, rayParams)
+    return result == nil
+end
+
+-- 1 Saniyelik Silah Işınlanma ve Geri Dönüş Fonksiyonu
+local function TeleportToWeapon(weaponName, btn)
+    if IsTeleporting then return end
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local targetPart = nil
+    local giverFolder = Workspace:FindFirstChild("Prison_ITEMS") and Workspace.Prison_ITEMS:FindFirstChild("giver")
+
+    if giverFolder then
+        for _, item in ipairs(giverFolder:GetChildren()) do
+            if string.lower(item.Name) == string.lower(weaponName) then
+                targetPart = item:FindFirstChild("ITEMPICKUP") or item:FindFirstChildWhichIsA("BasePart")
+                break
+            end
+        end
+    end
+
+    if not targetPart then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("Model") and string.lower(obj.Name) == string.lower(weaponName) then
+                targetPart = obj:FindFirstChild("ITEMPICKUP") or obj:FindFirstChildWhichIsA("BasePart")
+                if targetPart then break end
+            end
+        end
+    end
+
+    if not targetPart then
+        local oldText = btn.Text
+        btn.Text = weaponName .. " Bulunamadı!"
+        task.wait(1)
+        btn.Text = oldText
+        return
+    end
+
+    IsTeleporting = true
+    local savedCFrame = hrp.CFrame
+    local oldText = btn.Text
+    btn.Text = weaponName .. " (1 sn)..."
+
+    hrp.CFrame = targetPart.CFrame + Vector3.new(0, 2.5, 0)
+    pcall(function()
+        if Workspace:FindFirstChild("Remote") and Workspace.Remote:FindFirstChild("ItemHandler") then
+            Workspace.Remote.ItemHandler:InvokeServer(targetPart)
+        end
+    end)
+
+    task.wait(1)
+    if hrp and hrp.Parent then
+        hrp.CFrame = savedCFrame
+    end
+
+    btn.Text = oldText
+    IsTeleporting = false
+end
+
+-- Butonları Oluştur
+CreateToggleButton("Aimlock (Sağlam Kilit)", 1, false, function(state)
+    AimlockEnabled = state
+end)
+
+CreateToggleButton("Wall Check (Duvar Kontrolü)", 2, true, function(state)
+    WallCheckEnabled = state
+end)
+
+CreateToggleButton("ESP (Takım Renkli)", 3, false, function(state)
+    ESPEnabled = state
+    if not state then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr.Character then
+                local hl = plr.Character:FindFirstChild("HubESP_Highlight")
+                if hl then hl:Destroy() end
+                local head = plr.Character:FindFirstChild("Head")
+                if head and head:FindFirstChild("HubESP_Tag") then
+                    head.HubESP_Tag:Destroy()
+                end
+            end
+        end
+    end
+end)
+
+CreateActionButton("MP5 Al (1 Sn Işınlan)", 4, function(btn)
+    TeleportToWeapon("MP5", btn)
+end)
+
+CreateActionButton("Remington 870 Al (1 Sn Işınlan)", 5, function(btn)
+    TeleportToWeapon("Remington 870", btn)
+end)
+
+CreateActionButton("AK-47 Al (1 Sn Işınlan)", 6, function(btn)
+    TeleportToWeapon("AK-47", btn)
+end)
+
+-- Aimlock Hedef Bulucu (Ekran Merkezine En Yakın + Wall Check)
+local function GetClosestEnemy()
+    local closestHead = nil
+    local shortestDist = math.huge
+    local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if IsEnemy(plr) and plr.Character then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local head = plr.Character:FindFirstChild("Head")
+            if hum and hum.Health > 0 and head then
+                if IsVisible(head, plr.Character) then
+                    local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+                    if onScreen then
+                        local dist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+                        if dist < shortestDist then
+                            shortestDist = dist
+                            closestHead = head
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closestHead
+end
+
+-- ESP Güncelleme Fonksiyonu
+local function UpdateESP()
+    local myChar = LocalPlayer.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local char = plr.Character
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            local head = char:FindFirstChild("Head")
+            local root = char:FindFirstChild("HumanoidRootPart")
+
+            local valid = ESPEnabled and IsEnemy(plr) and hum and hum.Health > 0 and head and root
+
+            if valid then
+                local teamColor = GetTeamColor(plr)
+
+                local hl = char:FindFirstChild("HubESP_Highlight")
+                if not hl then
+                    hl = Instance.new("Highlight")
+                    hl.Name = "HubESP_Highlight"
+                    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    hl.FillTransparency = 0.5
+                    hl.OutlineTransparency = 0
+                    hl.Parent = char
+                end
+                hl.FillColor = teamColor
+
+                local tag = head:FindFirstChild("HubESP_Tag")
+                if not tag then
+                    tag = Instance.new("BillboardGui")
+                    tag.Name = "HubESP_Tag"
+                    tag.Size = UDim2.new(0, 140, 0, 36)
+                    tag.StudsOffset = Vector3.new(0, 2.3, 0)
+                    tag.AlwaysOnTop = true
+                    tag.Parent = head
+
+                    local txt = Instance.new("TextLabel")
+                    txt.Name = "Info"
+                    txt.Size = UDim2.new(1, 0, 1, 0)
+                    txt.BackgroundTransparency = 1
+                    txt.TextStrokeTransparency = 0.2
+                    txt.Font = Enum.Font.GothamBold
+                    txt.TextSize = 12
+                    txt.Parent = tag
+                end
+
+                local dist = myRoot and math.floor((myRoot.Position - root.Position).Magnitude) or 0
+                tag.Info.TextColor3 = teamColor
+                tag.Info.Text = string.format("%s\n[%dm]", plr.Name, dist)
+            else
+                local hl = char:FindFirstChild("HubESP_Highlight")
+                if hl then hl:Destroy() end
+                if head and head:FindFirstChild("HubESP_Tag") then
+                    head.HubESP_Tag:Destroy()
+                end
+            end
+        end
+    end
+end
+
+-- FPS Sayacı ve Ana Döngü
+local frameCount = 0
+local lastTick = tick()
+
+RunService.RenderStepped:Connect(function()
+    Camera = Workspace.CurrentCamera
+    frameCount = frameCount + 1
+    if tick() - lastTick >= 0.5 then
+        local fps = math.floor(frameCount / (tick() - lastTick))
+        FPSLabel.Text = "FPS: " .. tostring(fps)
+        if fps >= 45 then
+            FPSLabel.TextColor3 = Color3.fromRGB(80, 255, 140)
+        elseif fps >= 25 then
+            FPSLabel.TextColor3 = Color3.fromRGB(255, 200, 60)
+        else
+            FPSLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
+        end
+        frameCount = 0
+        lastTick = tick()
+    end
+
+    -- Sağlam Aimlock Kilitleme
+    if AimlockEnabled then
+        local targetHead = GetClosestEnemy()
+        if targetHead then
+            local targetCFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, 0.85)
+        end
+    end
+
+    if ESPEnabled then
+        UpdateESP()
+    end
+end)
